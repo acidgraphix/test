@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Audio Remix Studio</title>
+<style>
+  :root { --bg:#0f1117; --card:#1a1d27; --accent:#7c5cff; --accent2:#00d4aa;
+          --text:#e8e9ed; --muted:#8b8fa3; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:var(--bg); color:var(--text); min-height:100vh;
+         font-family:"Hiragino Sans","Noto Sans JP",system-ui,sans-serif; }
+  .wrap { max-width:760px; margin:0 auto; padding:40px 20px; }
+  h1 { font-size:1.7rem; background:linear-gradient(90deg,var(--accent),var(--accent2));
+       -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .sub { color:var(--muted); margin:8px 0 28px; font-size:.92rem; }
+  .card { background:var(--card); border-radius:14px; padding:24px; margin-bottom:20px;
+          border:1px solid #262a38; }
+  label { display:block; font-size:.85rem; color:var(--muted); margin-bottom:8px; }
+  .drop { border:2px dashed #3a3f55; border-radius:10px; padding:34px; text-align:center;
+          cursor:pointer; transition:.2s; color:var(--muted); }
+  .drop:hover, .drop.over { border-color:var(--accent); color:var(--text); }
+  .drop .fname { color:var(--accent2); font-weight:600; }
+  textarea { width:100%; background:#11141d; color:var(--text); border:1px solid #3a3f55;
+             border-radius:10px; padding:12px; font-size:1rem; min-height:72px; resize:vertical; }
+  textarea:focus { outline:none; border-color:var(--accent); }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+  .chip { background:#262a38; border:none; color:var(--text); border-radius:999px;
+          padding:6px 14px; font-size:.82rem; cursor:pointer; }
+  .chip:hover { background:var(--accent); }
+  .go { width:100%; margin-top:18px; padding:14px; font-size:1.05rem; font-weight:700;
+        border:none; border-radius:10px; cursor:pointer; color:#fff;
+        background:linear-gradient(90deg,var(--accent),var(--accent2)); }
+  .go:disabled { opacity:.45; cursor:not-allowed; }
+  #status { display:none; }
+  .spinner { width:22px; height:22px; border:3px solid #3a3f55; border-top-color:var(--accent);
+             border-radius:50%; animation:spin 1s linear infinite; display:inline-block;
+             vertical-align:middle; margin-right:12px; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  #result { display:none; }
+  .meta { display:flex; gap:18px; flex-wrap:wrap; margin-bottom:16px; }
+  .meta div { background:#11141d; border-radius:8px; padding:10px 16px; }
+  .meta .k { font-size:.72rem; color:var(--muted); }
+  .meta .v { font-size:1.05rem; font-weight:700; color:var(--accent2); }
+  .prog { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:18px; }
+  .prog span { background:#262a38; border-radius:6px; padding:5px 10px;
+               font-family:ui-monospace,monospace; font-size:.85rem; }
+  audio { width:100%; margin:6px 0 14px; }
+  .dl { display:inline-block; margin:4px 8px 4px 0; color:var(--accent2);
+        font-size:.88rem; text-decoration:none; border:1px solid #3a3f55;
+        border-radius:8px; padding:7px 12px; }
+  .dl:hover { border-color:var(--accent2); }
+  h3 { font-size:.95rem; margin:14px 0 6px; }
+  .err { color:#ff6b81; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🎵 Audio Remix Studio</h1>
+  <p class="sub">音楽ファイルをMIDIに変換してコード進行を解析し、そのコード進行を守ったまま、
+     プロンプトで指定した曲調のオケを生成してリミックスします。</p>
+
+  <div class="card">
+    <label>1. 音楽ファイル（WAV / MP3 / FLAC / OGG など）</label>
+    <div class="drop" id="drop">
+      <input type="file" id="file" accept=".wav,.mp3,.flac,.ogg,.m4a,.aiff" hidden>
+      <span id="dropText">クリックまたはドラッグ&ドロップでファイルを選択</span>
+    </div>
+
+    <label style="margin-top:20px">2. 曲調・リズムの指示（プロンプト）</label>
+    <textarea id="prompt" placeholder="例: ローファイヒップホップ風に、ゆったりしたリズムで"></textarea>
+    <div class="chips" id="chips">
+      <button class="chip">ローファイでチルな感じ</button>
+      <button class="chip">アップテンポなEDM</button>
+      <button class="chip">スウィングの効いたジャズ</button>
+      <button class="chip">ボサノバ風にゆったり</button>
+      <button class="chip">激しいロック</button>
+      <button class="chip">レゲエのリズムで</button>
+      <button class="chip">ファンキーなグルーヴ</button>
+      <button class="chip">静かなバラード</button>
+    </div>
+
+    <button class="go" id="go" disabled>リミックスを生成</button>
+  </div>
+
+  <div class="card" id="status">
+    <span class="spinner"></span><span id="stage">処理中...</span>
+  </div>
+
+  <div class="card" id="result">
+    <div class="meta">
+      <div><div class="k">スタイル</div><div class="v" id="mStyle"></div></div>
+      <div><div class="k">キー</div><div class="v" id="mKey"></div></div>
+      <div><div class="k">元テンポ</div><div class="v" id="mTempo"></div></div>
+      <div><div class="k">リミックステンポ</div><div class="v" id="mTempo2"></div></div>
+      <div><div class="k">検出ノート数</div><div class="v" id="mNotes"></div></div>
+    </div>
+
+    <h3>検出されたコード進行</h3>
+    <div class="prog" id="progression"></div>
+
+    <h3>🎧 リミックス（元曲 + 生成オケ）</h3>
+    <audio controls id="aRemix"></audio>
+
+    <h3>🎹 生成オケのみ</h3>
+    <audio controls id="aBacking"></audio>
+
+    <h3>ダウンロード</h3>
+    <div id="downloads"></div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let fileObj = null;
+
+$('drop').onclick = () => $('file').click();
+$('drop').ondragover = e => { e.preventDefault(); $('drop').classList.add('over'); };
+$('drop').ondragleave = () => $('drop').classList.remove('over');
+$('drop').ondrop = e => {
+  e.preventDefault(); $('drop').classList.remove('over');
+  if (e.dataTransfer.files.length) setFile(e.dataTransfer.files[0]);
+};
+$('file').onchange = () => { if ($('file').files.length) setFile($('file').files[0]); };
+
+function setFile(f) {
+  fileObj = f;
+  $('dropText').innerHTML = '✅ <span class="fname">' + f.name + '</span>';
+  $('go').disabled = false;
+}
+
+$('chips').onclick = e => {
+  if (e.target.classList.contains('chip')) $('prompt').value = e.target.textContent;
+};
+
+$('go').onclick = async () => {
+  $('go').disabled = true;
+  $('result').style.display = 'none';
+  $('status').style.display = 'block';
+  $('stage').textContent = 'アップロード中...';
+  $('stage').classList.remove('err');
+
+  const fd = new FormData();
+  fd.append('file', fileObj);
+  fd.append('prompt', $('prompt').value);
+
+  try {
+    const res = await fetch('/api/remix', { method: 'POST', body: fd });
+    if (!res.ok) throw new Error((await res.json()).detail || res.statusText);
+    poll((await res.json()).job_id);
+  } catch (err) { fail(err.message); }
+};
+
+async function poll(jobId) {
+  try {
+    const job = await (await fetch('/api/jobs/' + jobId)).json();
+    if (job.status === 'running') {
+      $('stage').textContent = job.stage || '処理中...';
+      setTimeout(() => poll(jobId), 1500);
+    } else if (job.status === 'done') {
+      show(jobId, job.result);
+    } else {
+      fail(job.error || '不明なエラー');
+    }
+  } catch (err) { fail(err.message); }
+}
+
+function fail(msg) {
+  $('stage').textContent = 'エラー: ' + msg;
+  $('stage').classList.add('err');
+  document.querySelector('.spinner').style.display = 'none';
+  $('go').disabled = false;
+}
+
+function show(jobId, r) {
+  $('status').style.display = 'none';
+  document.querySelector('.spinner').style.display = 'inline-block';
+  $('go').disabled = false;
+
+  $('mStyle').textContent = r.style;
+  $('mKey').textContent = r.key;
+  $('mTempo').textContent = r.tempo + ' BPM';
+  $('mTempo2').textContent = r.remix_tempo + ' BPM';
+  $('mNotes').textContent = r.n_notes;
+
+  $('progression').innerHTML = r.progression.slice(0, 64)
+    .map(c => '<span>' + c.label + '</span>').join('') +
+    (r.progression.length > 64 ? '<span>…</span>' : '');
+
+  const base = '/api/jobs/' + jobId + '/files/';
+  $('aRemix').src = base + 'remix.wav';
+  $('aBacking').src = base + 'backing.wav';
+  $('downloads').innerHTML =
+    '<a class="dl" href="' + base + 'remix.wav" download>リミックス WAV</a>' +
+    '<a class="dl" href="' + base + 'backing.wav" download>オケ WAV</a>' +
+    '<a class="dl" href="' + base + 'backing.mid" download>オケ MIDI</a>' +
+    '<a class="dl" href="' + base + 'transcription.mid" download>元曲の変換MIDI</a>';
+
+  $('result').style.display = 'block';
+}
+</script>
+</body>
+</html>

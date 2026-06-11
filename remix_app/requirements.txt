@@ -1,0 +1,10 @@
+fastapi
+uvicorn
+python-multipart
+librosa
+soundfile
+mido
+numpy
+scipy
+# 高精度な音声→MIDI変換（任意。無くてもlibrosaフォールバックで動作）
+basic-pitch
